@@ -70,8 +70,13 @@ impl Watcher {
     ) -> Result<Self> {
         let mut sources = Vec::default();
 
-        // Add docs directory and theme directories
+        // Add docs directory and generated docs overlay.
         sources.push((config.get_docs_dir(), config.project.docs_dir.clone()));
+        if let Some(dir) = &config.project.gen_files_dir {
+            sources.push((dir.clone(), config.project.docs_dir.clone()));
+        }
+
+        // Add theme directories.
         for (i, theme_dir) in config.theme_dirs.iter().enumerate() {
             sources.push((theme_dir.clone(), format!("templates/{i}")));
         }
@@ -260,6 +265,9 @@ impl Watcher {
 
         // Return file watcher
         agent.watch(config.get_docs_dir())?;
+        if let Some(dir) = &config.project.gen_files_dir {
+            agent.watch(dir)?;
+        }
         Ok(Self { agent })
     }
 

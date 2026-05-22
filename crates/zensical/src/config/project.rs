@@ -27,6 +27,7 @@
 
 use pyo3::FromPyObject;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::structure::dynamic::Dynamic;
@@ -58,6 +59,10 @@ pub struct Project {
     pub site_author: Option<String>,
     /// Docs directory (sources).
     pub docs_dir: String,
+    /// Generated docs overlay.
+    pub gen_files_dir: Option<PathBuf>,
+    /// Edit paths for generated files.
+    pub gen_files_edit_paths: BTreeMap<String, Option<String>>,
     /// Site directory (outputs).
     pub site_dir: String,
     /// Whether to use directory URLs.
