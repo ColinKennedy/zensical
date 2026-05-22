@@ -5,7 +5,7 @@ import os
 import pathlib
 import shutil
 from dataclasses import dataclass
-from typing import IO, TYPE_CHECKING, Any, ClassVar, Self
+from typing import IO, TYPE_CHECKING, Any, ClassVar
 
 import yaml
 
@@ -75,7 +75,7 @@ class FilesEditor:
         encoding: str | None = None,
         *args: Any,
         **kwargs: Any,
-    ) -> IO:
+    ) -> IO[Any]:
         path = self._get_file(os.fspath(name), new=_mode_writes(mode))
         if encoding is None and "b" not in mode:
             encoding = "utf-8"
@@ -122,7 +122,7 @@ class FilesEditor:
         files: Iterable[File],
         config: Config,
         directory: str | None = None,
-    ):
+    ) -> None:
         self._files: MutableMapping[str, File] = collections.ChainMap(
             {}, {file.src_uri: file for file in files}
         )
@@ -141,7 +141,7 @@ class FilesEditor:
             cls._default = FilesEditor([], _load_default_config())
         return cls._default
 
-    def __enter__(self) -> Self:
+    def __enter__(self) -> FilesEditor:  # noqa: PYI034
         type(self)._current = self
         return self
 

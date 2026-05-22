@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -11,13 +11,13 @@ if TYPE_CHECKING:
 class Nav:
     """A helper for building literate navigation files."""
 
-    def __init__(self):
-        self._data = {}
+    def __init__(self) -> None:
+        self._data: dict[str | None, Any] = {}
 
     def __setitem__(self, keys: str | tuple[str, ...], value: str) -> None:
         if isinstance(keys, str):
             keys = (keys,)
-        cur = self._data
+        cur: dict[str | None, Any] = self._data
         for key in keys:
             if not isinstance(key, str):
                 raise TypeError(
