@@ -159,13 +159,21 @@ impl Page {
 
         // Compute edit URL - edit URIs can be relative or absolute, as both
         // variants are supported by MkDocs, so we mirror behavior for now
-        let edit_url = repo_url.clone().and_then(|repo_url| {
-            edit_uri.clone().map(|uri| {
-                if uri.starts_with("https://") {
-                    format!("{uri}/{file_uri}")
-                } else {
-                    format!("{repo_url}/{uri}/{file_uri}")
-                }
+        let edit_file_uri = config
+            .project
+            .gen_files_edit_paths
+            .get::<str>(file_uri.as_ref())
+            .cloned()
+            .unwrap_or_else(|| Some(file_uri.clone()));
+        let edit_url = edit_file_uri.and_then(|edit_file_uri| {
+            repo_url.clone().and_then(|repo_url| {
+                edit_uri.clone().map(|uri| {
+                    if uri.starts_with("https://") {
+                        format!("{uri}/{edit_file_uri}")
+                    } else {
+                        format!("{repo_url}/{uri}/{edit_file_uri}")
+                    }
+                })
             })
         });
 

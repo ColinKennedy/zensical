@@ -71,6 +71,27 @@
   </em>
 </p>
 
+## Generated files
+
+Zensical supports the MkDocs-compatible `gen-files` plugin syntax:
+
+```yaml
+plugins:
+  - gen-files:
+      scripts:
+        - scripts/gen_pages.py
+```
+
+Inside scripts, use `zensical_gen_files` as the drop-in API and alias it when
+sharing code with MkDocs:
+
+```python
+import zensical_gen_files as mkdocs_gen_files
+
+with mkdocs_gen_files.open("reference/api.md", "w") as fd:
+    print("# API", file=fd)
+```
+
 ## Zensical Spark
 
 [Zensical Spark](https://zensical.org/spark/) is our offering for professionals
