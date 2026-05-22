@@ -86,6 +86,8 @@ pub struct Project {
     pub extra_javascript: Vec<ExtraScript>,
     /// Extra template files.
     pub extra_templates: Vec<String>,
+    /// Documentation source files to skip when building pages.
+    pub exclude_docs: Vec<String>,
     /// Markdown extension configuration.
     pub mdx_configs: MdxConfigs,
     /// Markdown extension configuration hash.

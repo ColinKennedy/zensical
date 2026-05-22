@@ -583,8 +583,25 @@ def _apply_defaults(config: dict, path: str) -> dict:
     # Set defaults for extra files
     set_default(config, "extra_css", [], list)
     set_default(config, "extra_templates", [], list)
+    set_default(config, "exclude_docs", [], list)
 
-    # Generate navigation if not defined, and convert
+    # Generate navigation if not defined, and convert. The literate-nav plugin
+    # mirrors mkdocs-literate-nav by reading SUMMARY.md files from docs_dir.
+    literate_nav = _get_plugin_config(config.get("plugins", []), "literate-nav")
+    if literate_nav is not None:
+        nav, nav_files = _resolve_literate_nav(
+            config,
+            path,
+            literate_nav,
+            config.setdefault("nav", []),
+        )
+        config["nav"] = nav
+        config["_literate_nav_files"] = nav_files
+        docs_dir_path = Path(os.path.dirname(path), config["docs_dir"])
+        for file in nav_files:
+            relpath = os.path.relpath(file, docs_dir_path).replace(os.sep, "/")
+            if relpath not in config["exclude_docs"]:
+                config["exclude_docs"].append(relpath)
     config["nav"] = _convert_nav(config.setdefault("nav", []))
     config["extra_javascript"] = _convert_extra_javascript(
         config.setdefault("extra_javascript", [])
@@ -670,6 +687,7 @@ def _apply_defaults(config: dict, path: str) -> dict:
         _list_sources(config, path)  # mkdocstrings
         | _list_snippet_files(config, path)  # pymdownx.snippets
         | _list_macros_files(config, path)  # macros
+        | _list_literate_nav_files(config)  # literate-nav
         | _list_watch_files(config, path)  # watch
     )
 
@@ -974,6 +992,15 @@ def _list_watch_files(config: dict, config_file: str) -> set[tuple[str, int]]:
     return files_with_mtime
 
 
+def _list_literate_nav_files(config: dict) -> set[tuple[str, int]]:
+    """List SUMMARY.md files used by the literate-nav plugin."""
+    files_with_mtime: set[tuple[str, int]] = set()
+    for file in config.pop("_literate_nav_files", set()):
+        if os.path.isfile(file):
+            files_with_mtime.add((file, int(os.path.getmtime(file))))
+    return files_with_mtime
+
+
 def _list_templates(config: dict) -> list[tuple[str, int]]:
     """List all template files in the theme directories."""
     # Collect file paths and their mtimes
@@ -997,6 +1024,55 @@ def _list_templates(config: dict) -> list[tuple[str, int]]:
 def _is_index(path: str) -> bool:
     """Returns, whether the given path points to a section index."""
     return os.path.basename(path) in ("index.md", "README.md")
+
+
+def _get_plugin_config(value: Any, name: str) -> dict | None:
+    """Return plugin config from raw MkDocs/Zensical plugin notation."""
+    if isinstance(value, dict):
+        if name in value:
+            config = value[name]
+            if isinstance(config, dict) and "config" in config:
+                config = config["config"]
+            return config or {}
+        return None
+
+    if isinstance(value, list):
+        for item in value:
+            if item == name:
+                return {}
+            if isinstance(item, dict) and name in item:
+                config = item[name]
+                if isinstance(config, dict) and "config" in config:
+                    config = config["config"]
+                return config or {}
+
+    return None
+
+
+def _resolve_literate_nav(
+    config: dict, config_file: str, plugin: dict, nav: list
+) -> tuple[list, set[str]]:
+    """Resolve literate-nav plugin configuration into a regular nav list."""
+    from zensical.literate_nav import resolve_literate_nav  # noqa: PLC0415
+
+    if plugin.get("enabled", True) is False:
+        return nav, set()
+
+    nav_file = str(plugin.get("nav_file", "SUMMARY.md"))
+    implicit_index = bool(plugin.get("implicit_index", False))
+    tab_length = int(plugin.get("tab_length", 4))
+
+    return resolve_literate_nav(
+        os.path.join(os.path.dirname(config_file), config["docs_dir"]),
+        nav,
+        nav_file=nav_file,
+        implicit_index=implicit_index,
+        markdown_config={
+            "extensions": plugin.get("markdown_extensions", []),
+            "extension_configs": plugin.get("mdx_configs", {}),
+            "tab_length": tab_length,
+        },
+    )
 
 
 def _convert_nav(nav: list) -> list:
@@ -1025,7 +1101,7 @@ def _convert_nav_item(item: str | dict | list) -> dict | list:
         for title, value in item.items():
             if isinstance(value, str):
                 return {
-                    "title": str(title),
+                    "title": None if title is None else str(title),
                     "url": value.strip(),
                     "canonical_url": None,
                     "meta": None,
@@ -1035,7 +1111,7 @@ def _convert_nav_item(item: str | dict | list) -> dict | list:
                 }
             if isinstance(value, list):
                 return {
-                    "title": str(title),
+                    "title": None if title is None else str(title),
                     "url": None,
                     "canonical_url": None,
                     "meta": None,
@@ -1191,6 +1267,17 @@ def _convert_plugins(value: Any, config: dict) -> dict:
                     "defer": False,
                 }
             )
+
+    # Define defaults for literate-nav plugin, if configured. This lets users
+    # write navigation as Markdown lists in SUMMARY.md files.
+    if "literate-nav" in plugins:
+        literate_nav = set_default(plugins, "literate-nav", {}, dict)
+        set_default(literate_nav, "enabled", True, bool)
+        set_default(literate_nav, "nav_file", "SUMMARY.md", str)
+        set_default(literate_nav, "implicit_index", False, bool)
+        set_default(literate_nav, "markdown_extensions", [], list)
+        set_default(literate_nav, "mdx_configs", {}, dict)
+        set_default(literate_nav, "tab_length", 4, int)
 
     # Mike sets an environment variable for us to determine whether the build
     # is triggered from mike. If it is, we read the plugin configuration, if

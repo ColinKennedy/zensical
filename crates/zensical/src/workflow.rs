@@ -101,7 +101,7 @@ impl Module for Main {
 
         // Collect all anchors and references from pages, to validate links
         if self.config.project.validation.is_enabled() {
-            let references = collect_references(&files);
+            let references = collect_references(&self.config, &files);
             let anchors = collect_anchors(&page);
             validate(&self.config, self.strict, references, anchors);
         }
@@ -127,12 +127,14 @@ impl Module for Main {
 // Return condition waiting for all Markdown files
 pub fn wait_for_markdown(config: &Config) -> (Key<Id>, Barrier<Id>) {
     let docs_dir = config.project.docs_dir.clone();
+    let exclude_docs = config.project.exclude_docs.clone();
     let matcher = Matcher::from_str(&format!("zrs::::{docs_dir}:**/*.md:"))
         .expect("invariant");
 
     // Create barrier that waits for all Markdown files to be processed
     let barrier = Barrier::new(move |id: &Key<Id>| {
         matcher.is_match(&id[0]).expect("invariant")
+            && !is_excluded_doc(&id[0], &exclude_docs)
     });
 
     // Create key for barrier
@@ -147,14 +149,18 @@ pub fn wait_for_markdown(config: &Config) -> (Key<Id>, Barrier<Id>) {
 
 /// Create a stream to collect references from all Markdown files.
 pub fn collect_references(
-    files: &Stream<Id, Source>,
+    config: &Config, files: &Stream<Id, Source>,
 ) -> Stream<Id, References> {
     let matcher =
         Arc::new(Matcher::from_str("zrs:::::**/*.md:").expect("invariant"));
+    let exclude_docs = config.project.exclude_docs.clone();
 
     // Create pipeline to collect references
     files
-        .filter(move |id: &Id| matcher.is_match(id).expect("invariant"))
+        .filter(move |id: &Id| {
+            matcher.is_match(id).expect("invariant")
+                && !is_excluded_doc(id, &exclude_docs)
+        })
         .map(|Source { path }| fs::read_to_string(&*path)?.parse())
 }
 
@@ -265,11 +271,15 @@ pub fn process_markdown(
         ))
         .expect("invariant"),
     );
+    let exclude_docs = config.project.exclude_docs.clone();
 
     // Create pipeline to render Markdown files
     let config = config.clone();
     files
-        .filter(move |id: &Id| matcher.is_match(id).expect("invariant"))
+        .filter(move |id: &Id| {
+            matcher.is_match(id).expect("invariant")
+                && !is_excluded_doc(id, &exclude_docs)
+        })
         // Render Markdown if we don't have a recent cached version at our own
         // disposal. Otherwise, just return that if the content did not change.
         // Note that we need to limit concurrency here, or we'll overwhelm the
@@ -331,6 +341,13 @@ pub fn process_markdown(
                 )
             }
         })
+}
+
+/// Return whether a documentation source file should be skipped.
+fn is_excluded_doc(id: &Id, exclude_docs: &[String]) -> bool {
+    exclude_docs
+        .iter()
+        .any(|path| path == id.location().as_ref())
 }
 
 /// Generate pages from Markdown files.
